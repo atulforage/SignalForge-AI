@@ -1,0 +1,175 @@
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model User {
+  id            String             @id @default(uuid())
+  email         String             @unique
+  name          String
+  passwordHash  String
+  role          String             @default("Executive Analyst")
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  documents     Document[]
+  conversations ChatConversation[]
+  risks         Risk[]
+  opportunities Opportunity[]
+  briefs        DecisionBrief[]
+  activities    ActivityLog[]
+  settings      UserSettings?
+}
+
+model Document {
+  id            String          @id @default(uuid())
+  userId        String
+  user          User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title         String
+  filename      String
+  fileType      String
+  fileSize      Int
+  status        String          @default("Uploaded") // Uploaded, Extracting, Chunking, Embedding, Indexed, Failed
+  summary       String?
+  chunkCount    Int             @default(0)
+  storagePath   String?
+  errorMessage  String?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  chunks        DocumentChunk[]
+  risks         Risk[]
+  opportunities Opportunity[]
+
+  @@index([userId])
+}
+
+model DocumentChunk {
+  id         String   @id @default(uuid())
+  documentId String
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  chunkIndex Int
+  content    String
+  metadata   String   // JSON string: { page, section, wordCount, filename }
+  embedding  String?  // JSON stringified vector array
+  createdAt  DateTime @default(now())
+
+  @@index([documentId])
+}
+
+model ChatConversation {
+  id        String        @id @default(uuid())
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String        @default("New Intelligence Query")
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  messages  ChatMessage[]
+
+  @@index([userId])
+}
+
+model ChatMessage {
+  id             String           @id @default(uuid())
+  conversationId String
+  conversation   ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender         String           // 'user' | 'assistant'
+  text           String
+  citations      String?          // JSON array of citation objects
+  confidence     Float?           // Confidence score (0 to 1)
+  createdAt      DateTime         @default(now())
+
+  @@index([conversationId])
+}
+
+model Risk {
+  id          String    @id @default(uuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  documentId  String?
+  document    Document? @relation(fields: [documentId], references: [id], onDelete: SetNull)
+  title       String
+  category    String    // Financial, Operational, Market, Customer, Product, Compliance, Security, Strategic
+  severity    String    // Critical, High, Medium, Low
+  confidence  Float     @default(0.85)
+  description String
+  evidence    String
+  impact      String
+  mitigation  String
+  citations   String?   // JSON string
+  createdAt   DateTime  @default(now())
+
+  @@index([userId])
+}
+
+model Opportunity {
+  id              String    @id @default(uuid())
+  userId          String
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  documentId      String?
+  document        Document? @relation(fields: [documentId], references: [id], onDelete: SetNull)
+  title           String
+  category        String    // Revenue, Efficiency, Market Expansion, Product Innovation, Customer Acquisition
+  impact          String    // High, Medium, Low
+  confidence      Float     @default(0.88)
+  evidence        String
+  whyItMatters    String
+  suggestedAction String
+  citations       String?   // JSON string
+  createdAt       DateTime  @default(now())
+
+  @@index([userId])
+}
+
+model DecisionBrief {
+  id               String   @id @default(uuid())
+  userId           String
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title            String
+  objective        String
+  summary          String
+  situation        String
+  evidence         String
+  keyFindings      String   // JSON array
+  risks            String   // JSON array
+  opportunities    String   // JSON array
+  strategicOptions String   // JSON array
+  recommendedAction String
+  assumptions      String
+  limitations      String
+  sources          String   // JSON array
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model ActivityLog {
+  id         String   @id @default(uuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  action     String   // Upload, Index, ChatQuery, RiskDetected, OpportunityIdentified, BriefGenerated, FileDeleted
+  details    String
+  targetId   String?
+  targetType String?
+  createdAt  DateTime @default(now())
+
+  @@index([userId])
+}
+
+model UserSettings {
+  id           String   @id @default(uuid())
+  userId       String   @unique
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  aiProvider   String   @default("gemini")
+  modelName    String   @default("gemini-1.5-flash")
+  temperature  Float    @default(0.2)
+  highContrast Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
